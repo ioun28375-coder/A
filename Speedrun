@@ -1,0 +1,276 @@
+-- TAM TERMINAL HUB (Mobile / Delta Friendly)
+-- by tam
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+local State = {
+    WalkSpeed = 16,
+    JumpPower = 50,
+    SpeedEnabled = false,
+    JumpEnabled = false,
+    Noclip = false,
+    InfJump = false,
+    ESP = false,
+    Hitbox = false,
+    HitboxSize = 8,
+    DamageAlert = true,
+    Minimized = false
+}
+
+local function getChar()
+    return LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+end
+
+local function getHum()
+    local c = getChar()
+    return c:FindFirstChildOfClass("Humanoid")
+end
+
+-- ล้าง UI เก่าถ้ามี
+if LocalPlayer.PlayerGui:FindFirstChild("TamTerminalHub") then
+    LocalPlayer.PlayerGui.TamTerminalHub:Destroy()
+end
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "TamTerminalHub"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+-- หน้าต่างหลัก (Pitch-Black Terminal)
+local Main = Instance.new("Frame")
+Main.Size = UDim2.new(0, 320, 0, 360)
+Main.Position = UDim2.new(0.5, -160, 0.5, -180)
+Main.BackgroundColor3 = Color3.fromRGB(5, 5, 5)
+Main.BorderColor3 = Color3.fromRGB(45, 45, 45)
+Main.BorderSizePixel = 1
+Main.Active = true
+Main.Draggable = true
+Main.Parent = ScreenGui
+
+local Header = Instance.new("Frame")
+Header.Size = UDim2.new(1, 0, 0, 36)
+Header.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+Header.BorderSizePixel = 0
+Header.Parent = Main
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, -80, 1, 0)
+Title.Position = UDim2.new(0, 10, 0, 0)
+Title.BackgroundTransparency = 1
+Title.Text = "TAM//TERMINAL v2.0  •  by tam"
+Title.TextColor3 = Color3.fromRGB(235, 235, 235)
+Title.Font = Enum.Font.Code
+Title.TextSize = 13
+Title.TextXAlignment = Enum.TextXAlignment.Left
+Title.Parent = Header
+
+local MinBtn = Instance.new("TextButton")
+MinBtn.Size = UDim2.new(0, 34, 1, 0)
+MinBtn.Position = UDim2.new(1, -68, 0, 0)
+MinBtn.BackgroundColor3 = Color3.fromRGB(18, 18, 18)
+MinBtn.Text = "-"
+MinBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+MinBtn.Font = Enum.Font.Code
+MinBtn.TextSize = 16
+MinBtn.Parent = Header
+
+local CloseBtn = Instance.new("TextButton")
+CloseBtn.Size = UDim2.new(0, 34, 1, 0)
+CloseBtn.Position = UDim2.new(1, -34, 0, 0)
+CloseBtn.BackgroundColor3 = Color3.fromRGB(40, 10, 10)
+CloseBtn.Text = "X"
+CloseBtn.TextColor3 = Color3.fromRGB(255, 120, 120)
+CloseBtn.Font = Enum.Font.Code
+CloseBtn.TextSize = 14
+CloseBtn.Parent = Header
+
+local Container = Instance.new("ScrollingFrame")
+Container.Size = UDim2.new(1, -12, 1, -48)
+Container.Position = UDim2.new(0, 6, 0, 42)
+Container.BackgroundTransparency = 1
+Container.ScrollBarThickness = 3
+Container.CanvasSize = UDim2.new(0, 0, 0, 560)
+Container.Parent = Main
+
+local UIList = Instance.new("UIListLayout")
+UIList.Padding = UDim.new(0, 6)
+UIList.Parent = Container
+
+-- แจ้งเตือนตอนโดนดาเมจ (🔫)
+local AlertLabel = Instance.new("TextLabel")
+AlertLabel.Size = UDim2.new(0, 240, 0, 38)
+AlertLabel.Position = UDim2.new(0.5, -120, 0.14, 0)
+AlertLabel.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
+AlertLabel.BorderColor3 = Color3.fromRGB(255, 70, 70)
+AlertLabel.Text = "🔫 HIT DETECTED!"
+AlertLabel.TextColor3 = Color3.fromRGB(255, 90, 90)
+AlertLabel.Font = Enum.Font.Code
+AlertLabel.TextSize = 15
+AlertLabel.Visible = false
+AlertLabel.Parent = ScreenGui
+
+local function notifyHit(hpLeft)
+    if not State.DamageAlert then return end
+    AlertLabel.Text = string.format("🔫 HIT! HP: %d", math.max(0, math.floor(hpLeft)))
+    AlertLabel.Visible = true
+    task.delay(0.8, function()
+        if AlertLabel then AlertLabel.Visible = false end
+    end)
+end
+
+local function hookDamage()
+    local hum = getHum()
+    if not hum then return end
+    local lastHp = hum.Health
+    hum.HealthChanged:Connect(function(hp)
+        if hp < lastHp then
+            notifyHit(hp)
+        end
+        lastHp = hp
+    end)
+end
+hookDamage()
+LocalPlayer.CharacterAdded:Connect(function()
+    task.wait(0.5)
+    hookDamage()
+end)
+
+-- ตัวช่วยสร้างปุ่ม Toggle และ Input
+local function makeToggle(text, callback)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, 0, 0, 34)
+    btn.BackgroundColor3 = Color3.fromRGB(14, 14, 14)
+    btn.BorderColor3 = Color3.fromRGB(38, 38, 38)
+    btn.Text = "[OFF] " .. text
+    btn.TextColor3 = Color3.fromRGB(190, 190, 190)
+    btn.Font = Enum.Font.Code
+    btn.TextSize = 12
+    btn.Parent = Container
+
+    local active = false
+    btn.MouseButton1Click:Connect(function()
+        active = not active
+        btn.Text = (active and "[ON ] " or "[OFF] ") .. text
+        btn.BackgroundColor3 = active and Color3.fromRGB(24, 48, 28) or Color3.fromRGB(14, 14, 14)
+        btn.TextColor3 = active and Color3.fromRGB(140, 255, 165) or Color3.fromRGB(190, 190, 190)
+        callback(active)
+    end)
+end
+
+local function makeInput(placeholder, defaultVal, callback)
+    local box = Instance.new("TextBox")
+    box.Size = UDim2.new(1, 0, 0, 32)
+    box.BackgroundColor3 = Color3.fromRGB(9, 9, 9)
+    box.BorderColor3 = Color3.fromRGB(45, 45, 45)
+    box.PlaceholderText = placeholder .. " (default: " .. tostring(defaultVal) .. ")"
+    box.Text = tostring(defaultVal)
+    box.TextColor3 = Color3.fromRGB(255, 255, 255)
+    box.Font = Enum.Font.Code
+    box.TextSize = 12
+    box.ClearTextOnFocus = false
+    box.Parent = Container
+
+    box.FocusLost:Connect(function()
+        local num = tonumber(box.Text)
+        if num then callback(num) end
+    end)
+end
+
+-- ฟังก์ชันหลัก
+makeInput("WalkSpeed", State.WalkSpeed, function(v) State.WalkSpeed = v end)
+makeToggle("Lock WalkSpeed", function(v) State.SpeedEnabled = v end)
+
+makeInput("JumpPower", State.JumpPower, function(v) State.JumpPower = v end)
+makeToggle("Lock JumpPower", function(v) State.JumpEnabled = v end)
+
+makeToggle("Infinite Jump", function(v) State.InfJump = v end)
+makeToggle("Noclip (ทะลุกำแพง)", function(v) State.Noclip = v end)
+makeToggle("Player ESP (Highlight)", function(v) State.ESP = v end)
+
+makeInput("Hitbox Size", State.HitboxSize, function(v) State.HitboxSize = v end)
+makeToggle("Expand Hitbox (Others)", function(v) State.Hitbox = v end)
+makeToggle("🔫 Damage Alert UI", function(v) State.DamageAlert = v end)
+
+-- ปุ่มย่อ / ปิด
+MinBtn.MouseButton1Click:Connect(function()
+    State.Minimized = not State.Minimized
+    Container.Visible = not State.Minimized
+    Main.Size = State.Minimized and UDim2.new(0, 320, 0, 36) or UDim2.new(0, 320, 0, 360)
+end)
+
+CloseBtn.MouseButton1Click:Connect(function()
+    State.ESP = false
+    State.Hitbox = false
+    ScreenGui:Destroy()
+end)
+
+-- Infinite Jump
+UserInputService.JumpRequest:Connect(function()
+    if State.InfJump then
+        local hum = getHum()
+        if hum then
+            hum:ChangeState(Enum.HumanoidStateType.Jumping)
+        end
+    end
+end)
+
+-- ลูปอัปเดตฟิสิกส์ + Noclip + ESP + Hitbox
+RunService.Stepped:Connect(function()
+    local char = LocalPlayer.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+
+    if hum then
+        if State.SpeedEnabled then hum.WalkSpeed = State.WalkSpeed end
+        if State.JumpEnabled then
+            hum.UseJumpPower = true
+            hum.JumpPower = State.JumpPower
+        end
+    end
+
+    if State.Noclip and char then
+        for _, part in ipairs(char:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = false
+            end
+        end
+    end
+
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character then
+            local pChar = plr.Character
+            local hrp = pChar:FindFirstChild("HumanoidRootPart")
+
+            -- ESP
+            local hl = pChar:FindFirstChild("TamESP")
+            if State.ESP then
+                if not hl then
+                    hl = Instance.new("Highlight")
+                    hl.Name = "TamESP"
+                    hl.FillTransparency = 0.65
+                    hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+                    hl.Parent = pChar
+                end
+            elseif hl then
+                hl:Destroy()
+            end
+
+            -- Hitbox
+            if hrp then
+                if State.Hitbox then
+                    hrp.Size = Vector3.new(State.HitboxSize, State.HitboxSize, State.HitboxSize)
+                    hrp.Transparency = 0.75
+                    hrp.CanCollide = false
+                else
+                    hrp.Size = Vector3.new(2, 2, 1)
+                    hrp.Transparency = 1
+                end
+            end
+        end
+    end
+end)
