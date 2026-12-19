@@ -1,0 +1,142 @@
+-- TAM TERMINAL HUB v3.1 (Soft Aim Assist + Distance ESP)
+-- by tam
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Lighting = game:GetService("Lighting")
+local TeleportService = game:GetService("TeleportService")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+local State = {
+    WalkSpeed = 16,
+    JumpPower = 50,
+    FOV = 70,
+    FlySpeed = 60,
+    HitboxSize = 8,
+    SpinSpeed = 25,
+
+    -- Aim Assist (ไม่เด้งกล้อง)
+    AimAssist = false,
+    AimFOV = 135,
+    AimSmooth = 0.14, -- ค่าน้อย = นิ่มขึ้น (0.05 - 0.35)
+    AimPart = "Head", -- "Head" หรือ "HumanoidRootPart"
+    ShowAimCircle = true,
+
+    SpeedEnabled = false,
+    JumpEnabled = false,
+    FOVEnabled = false,
+    Fly = false,
+    Noclip = false,
+    InfJump = false,
+    ESP = false,
+    DistESP = true,
+    Hitbox = false,
+    XRay = false,
+    Fullbright = false,
+    Spin = false,
+    AntiAFK = true,
+    DamageAlert = true,
+    Minimized = false,
+
+    SpectateIndex = 0,
+    SavedPos = nil
+}
+
+local function getChar()
+    return LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+end
+
+local function getHRP()
+    local c = LocalPlayer.Character
+    return c and c:FindFirstChild("HumanoidRootPart")
+end
+
+local function getHum()
+    local c = LocalPlayer.Character
+    return c and c:FindFirstChildOfClass("Humanoid")
+end
+
+-- ล้าง UI เก่า
+if LocalPlayer.PlayerGui:FindFirstChild("TamTerminalHub") then
+    LocalPlayer.PlayerGui.TamTerminalHub:Destroy()
+end
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "TamTerminalHub"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+-- วงเล็ง Aim Assist กลางจอ (UI แบบรองรับมือถือ)
+local AimCircle = Instance.new("Frame")
+AimCircle.Name = "AimFOVCircle"
+AimCircle.AnchorPoint = Vector2.new(0.5, 0.5)
+AimCircle.Position = UDim2.new(0.5, 0, 0.5, 0)
+AimCircle.Size = UDim2.new(0, State.AimFOV * 2, 0, State.AimFOV * 2)
+AimCircle.BackgroundTransparency = 1
+AimCircle.Visible = false
+AimCircle.Parent = ScreenGui
+
+local AimCorner = Instance.new("UICorner")
+AimCorner.CornerRadius = UDim.new(1, 0)
+AimCorner.Parent = AimCircle
+
+local AimStroke = Instance.new("UIStroke")
+AimStroke.Color = Color3.fromRGB(120, 220, 255)
+AimStroke.Thickness = 1.5
+AimStroke.Transparency = 0.35
+AimStroke.Parent = AimCircle
+
+-- หน้าต่างหลัก
+local Main = Instance.new("Frame")
+Main.Size = UDim2.new(0, 336, 0, 410)
+Main.Position = UDim2.new(0.5, -168, 0.5, -205)
+Main.BackgroundColor3 = Color3.fromRGB(4, 4, 4)
+Main.BorderColor3 = Color3.fromRGB(55, 55, 55)
+Main.BorderSizePixel = 1
+Main.Active = true
+Main.Draggable = true
+Main.Parent = ScreenGui
+
+local Header = Instance.new("Frame")
+Header.Size = UDim2.new(1, 0, 0, 36)
+Header.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+Header.BorderSizePixel = 0
+Header.Parent = Main
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, -80, 1, 0)
+Title.Position = UDim2.new(0, 10, 0, 0)
+Title.BackgroundTransparency = 1
+Title.Text = "TAM//TERMINAL v3.1  •  by tam"
+Title.TextColor3 = Color3.fromRGB(240, 240, 240)
+Title.Font = Enum.Font.Code
+Title.TextSize = 13
+Title.TextXAlignment = Enum.TextXAlignment.Left
+Title.Parent = Header
+
+local MinBtn = Instance.new("TextButton")
+MinBtn.Size = UDim2.new(0, 34, 1, 0)
+MinBtn.Position = UDim2.new(1, -68, 0, 0)
+MinBtn.BackgroundColor3 = Color3.fromRGB(18, 18, 18)
+MinBtn.Text = "-"
+MinBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+MinBtn.Font = Enum.Font.Code
+MinBtn.TextSize = 16
+MinBtn.Parent = Header
+
+local CloseBtn = Instance.new("TextButton")
+CloseBtn.Size = UDim2.new(0, 34, 1, 0)
+CloseBtn.Position = UDim2.new(1, -34, 0, 0)
+CloseBtn.BackgroundColor3 = Color3.fromRGB(45, 10, 10)
+CloseBtn.Text = "X"
+CloseBtn.TextColor3 = Color3.fromRGB(255, 130, 130)
+CloseBtn.Font = Enum.Font.Code
+CloseBtn.TextSize = 14
+CloseBtn.Parent = Header
+
+local Container = Instance.new("ScrollingFrame")
+Container.Size = UDim2.new(1, -12, 1, -48)
+Container.Position = UDim2.new(0, 6, 
